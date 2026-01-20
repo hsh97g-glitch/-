@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تطبيق البث المباشر المدمج</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
+    <style>
+        /* التصميم الرمادي الغامق المطلوب #2C2C2C */
+        body {
+            background-color: #2C2C2C;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .header {
+            width: 100%;
+            padding: 20px;
+            text-align: center;
+            background-color: #1f1f1f;
+            font-size: 20px;
+            font-weight: bold;
+            border-bottom: 2px solid #007bff;
+        }
+
+        /* حاوية مشغل الفيديو */
+        .video-container {
+            width: 100%;
+            max-width: 600px;
+            aspect-ratio: 16/9;
+            background-color: #000;
+            margin: 20px 0;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* قائمة القنوات */
+        .channels-list {
+            width: 90%;
+            max-width: 500px;
+            margin-top: 10px;
+        }
+
+        .channel-card {
+            background-color: #3d3d3d;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid #444;
+        }
+
+        .play-button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .status-badge {
+            font-size: 12px;
+            color: #00ff00;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">قسم المباريات - سيرفرك الخاص</div>
+
+    <div class="video-container">
+        <video id="videoPlayer" controls playsinline poster="https://via.placeholder.com/600x340/2C2C2C/FFFFFF?text=اختر+قناة+للبدء"></video>
+    </div>
+
+    <div id="status" style="text-align: center; font-size: 14px; color: #aaa;">جاري جلب القنوات من السيرفر...</div>
+
+    <div class="channels-list" id="channelsList">
+        </div>
+
+    <script>
+        // رابط السيرفر الخاص بك على Netlify
+        const API_URL = "https://ornate-bunny-a4ff13.netlify.app/.netlify/functions/api/channels";
+        
+        // "خدعة الكروم" برمجياً لمنع الحظر
+        const CHROME_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+        // 1. وظيفة جلب القنوات من سيرفرك
+        async function loadChannels() {
+            try {
+                const response = await fetch(API_URL);
+                const channels = await response.json();
+                displayChannels(channels);
+                document.getElementById('status').innerText = "متصل بالسيرفر: ornate-bunny-a4ff13";
+            } catch (error) {
+                document.getElementById('status').innerText = "خطأ في الاتصال بالسيرفر";
+                console.error("Error fetching channels:", error);
+            }
+        }
+
+        // 2. عرض القنوات في الواجهة الرمادية
+        function displayChannels(channels) {
+            const listContainer = document.getElementById('channelsList');
+            listContainer.innerHTML = ""; // مسح القائمة الحالية
+
+            channels.forEach(channel => {
+                const card = document.createElement('div');
+                card.className = 'channel-card';
+                card.innerHTML = `
+                    <span>${channel.name}</span>
+                    <button class="play-button" onclick="playStream('${channel.url}')">تشغيل الآن</button>
+                `;
+                listContainer.appendChild(card);
+            });
+        }
+
+        // 3. تشغيل البث مع تطبيق "هوية الكروم"
+        function playStream(url) {
+            const video = document.getElementById('videoPlayer');
+            
+            if (Hls.isSupported()) {
+                const hls = new Hls({
+                    xhrSetup: function (xhr, url) {
+                        // إرسال طلب البث بهوية متصفح كروم حقيقي
+                        xhr.setRequestHeader('User-Agent', CHROME_USER_AGENT);
+                    }
+                });
+                hls.loadSource(url);
+                hls.attachMedia(video);
+                hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                    video.play();
+                });
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                // للأجهزة التي تدعم HLS تلقائياً (مثل آيفون)
+                video.src = url;
+                video.addEventListener('loadedmetadata', function() {
+                    video.play();
+                });
+            }
+        }
+
+        // البدء عند تحميل الصفحة
+        window.onload = loadChannels;
+    </script>
+</body>
+</html>
